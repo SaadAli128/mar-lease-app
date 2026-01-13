@@ -137,42 +137,84 @@ export async function createUser(req, res) {
   }
 }
 
+const SALT_ROUNDS = 12;
+
+const isValidRole = (role) => ["admin", "agent", "va"].includes(role);
+const isNonEmptyString = (v) => typeof v === "string" && v.trim().length > 0;
+
 export async function updateUser(req, res) {
   try {
     const { id } = req.params;
-    const { name, email, role, isActive } = req.body;
+
+    const {
+      name,
+      email,
+      role,
+      isActive,
+      password,
+      newPassword, // accept either field name
+    } = req.body;
 
     const user = await prisma.user.findUnique({ where: { id } });
-    if (!user) return bad(res, 'User not found', 404);
+    if (!user) return bad(res, "User not found", 404);
 
     const updateData = {};
+
     if (name !== undefined) updateData.name = name;
+
     if (email !== undefined) {
+      const normalizedEmail = String(email).trim().toLowerCase();
+      if (!normalizedEmail) return bad(res, "Email is required", 400);
+
       const emailExists = await prisma.user.findFirst({
-        where: { email, NOT: { id } }
+        where: { email: normalizedEmail, NOT: { id } },
+        select: { id: true },
       });
-      if (emailExists) return bad(res, 'Email already in use', 409);
-      updateData.email = email;
+
+      if (emailExists) return bad(res, "Email already in use", 409);
+
+      updateData.email = normalizedEmail;
     }
+
     if (role !== undefined) {
-      if (!['admin', 'agent', 'va'].includes(role)) {
-        return bad(res, 'Invalid role');
-      }
+      if (!isValidRole(role)) return bad(res, "Invalid role", 400);
       updateData.role = role;
     }
-    if (isActive !== undefined) updateData.isActive = isActive;
+
+    if (isActive !== undefined) updateData.isActive = Boolean(isActive);
+
+    const incomingPw = isNonEmptyString(newPassword) ? newPassword : password;
+
+    if (incomingPw !== undefined) {
+      if (!isNonEmptyString(incomingPw)) {
+        return bad(res, "Password cannot be empty", 400);
+      }
+      if (incomingPw.trim().length < 8) {
+        return bad(res, "Password must be at least 8 characters", 400);
+      }
+
+      updateData.passwordHash = await bcrypt.hash(incomingPw, SALT_ROUNDS);
+
+      updateData.passwordResetTokenHash = null;
+      updateData.passwordResetExpires = null;
+    }
+
+    if (Object.keys(updateData).length === 0) {
+      return ok(res, { user: toPublicUser(user) }, "No changes provided");
+    }
 
     const updated = await prisma.user.update({
       where: { id },
-      data: updateData
+      data: updateData,
     });
 
-    return ok(res, { user: toPublicUser(updated) }, 'User updated successfully');
+    return ok(res, { user: toPublicUser(updated) }, "User updated successfully");
   } catch (error) {
-    console.error('Error updating user:', error);
-    return bad(res, 'Failed to update user', 500);
+    console.error("Error updating user:", error);
+    return bad(res, "Failed to update user", 500);
   }
 }
+
 
 export async function deleteUser(req, res) {
   try {

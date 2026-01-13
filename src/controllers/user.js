@@ -273,8 +273,7 @@ export async function toggle2FA(req, res) {
 
 export async function updateUser(req, res) {
   const authUserId = req.user?.id;
-  console.log("authUserId", authUserId)
-
+   console.log("276",req.body)
   if (!authUserId) return bad(res, 'Unauthorized', 401);
 
   const {
@@ -311,6 +310,7 @@ export async function updateUser(req, res) {
       where: { id: authUserId },
       data,
     });
+
 
     return ok(res, { user: updated }, 'User updated');
   } catch (err) {
