@@ -32,7 +32,7 @@ const requestFileFilter = (req, file, cb) => {
   else cb(new Error(`File type ${file.mimetype} is not supported`), false);
 };
 
-const FILE_LIMIT = 60 * 1024 * 1024; // ✅ 60MB
+const FILE_LIMIT = 60 * 1024 * 1024;
 
 export const templateUpload = multer({
   storage: multerS3({
@@ -59,7 +59,6 @@ export const templateUpload = multer({
     files: 10,
   },
 });
-
 
 export const handleMulterError = (err, req, res, next) => {
   if (err instanceof multer.MulterError) {

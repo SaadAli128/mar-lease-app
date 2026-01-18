@@ -223,7 +223,6 @@ export async function createRequest(req, res) {
           )
       );
 
-      // Send to admin
       await sendNewRequestNotificationEmail({
         recipient: "admin",
         ...emailData,

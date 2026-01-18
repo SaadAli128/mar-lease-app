@@ -30,7 +30,7 @@ router.put('/:id/status', authRequired, updateRequestStatus);
 router.post(
   "/:id/files",
   authRequired,
-  templateUpload.single("file"), // <— IMPORTANT: field name "file"
+  templateUpload.single("file"), 
   uploadCompletedFile
 );
 router.delete('/:id/files/:fileId', authRequired , deleteRequestFile);

@@ -41,12 +41,12 @@ export async function register(req, res) {
   const passwordHash = await bcrypt.hash(String(password), 12);
 
   const user = await prisma.user.create({
-    data: { 
-      name: name || email.split('@')[0], 
-      email, 
-      passwordHash, 
-      role, 
-      isActive: true 
+    data: {
+      name: name || email.split('@')[0],
+      email,
+      passwordHash,
+      role,
+      isActive: true
     },
   });
 
@@ -64,40 +64,69 @@ export async function register(req, res) {
   return created(res, { user: toPublicUser(user), ...tokens }, 'Signup processed');
 }
 
+
+// ✅ Converts req.body field into a single string reliably
+function toScalarString(v) {
+  if (v === null || v === undefined) return "";
+
+  // If duplicate keys were sent, body parser may produce arrays
+  if (Array.isArray(v)) {
+    const last = v[v.length - 1];
+    return typeof last === "string" ? last : String(last ?? "");
+  }
+
+  if (typeof v === "string") return v;
+  if (typeof v === "number" || typeof v === "boolean") return String(v);
+
+  return String(v);
+}
+
 export async function login(req, res) {
-  const { email, password } = req.body || {};
-  if (!email || !password) return bad(res, 'Email and password are required');
+  try {
+    // ✅ Safely read scalar values (handles duplicate keys)
+    const emailRaw = toScalarString((req.body )?.email);
+    const passwordRaw = toScalarString((req.body)?.password);
 
-  const user = await prisma.user.findUnique({
-    where: { email },
-    select: {
-      id: true,
-      email: true,
-      name: true,  // Added to have user name available
-      isActive: true,
-      passwordHash: true,
-      role: true,
-    },
-  });
+    const email = emailRaw.trim().toLowerCase();
+    const password = passwordRaw; // do NOT trim unless your product enforces it
 
-  if (!user || !user.isActive) return bad(res, 'Invalid credentials', 401);
+    if (!email || !password) return bad(res, "Email and password are required", 400);
 
-  const okPw = await bcrypt.compare(String(password), user.passwordHash);
-  if (!okPw) return bad(res, 'Invalid credentials', 401);
+    const user = await prisma.user.findUnique({
+      where: { email },
+      select: {
+        id: true,
+        email: true,
+        name: true,
+        isActive: true,
+        passwordHash: true,
+        role: true,
+      },
+    });
 
-  // Optional: Send login notification email
-  // Uncomment if you want to notify users on every login
-  
-  //  sendWelcomeEmail({
-  //    userEmail: user.email,
-  //    userName: user.name,
-  //    role: user.role,
-  //  }).catch(err => {
-  //  console.error('Login email error:', err);
-  //  });
+    // ✅ Same error for all invalid cases (security)
+    if (!user || !user.isActive || !user.passwordHash) {
+      return bad(res, "Invalid credentials", 401);
+    }
 
-  const tokens = signTokens(user);
-  return ok(res, { user: toPublicUser(user), ...tokens }, 'Login processed');
+    // Optional sanity check (detect corrupted hashes)
+    const hash = String(user.passwordHash);
+
+    const okPw = await bcrypt.compare(password, hash);
+    if (!okPw) return bad(res, "Invalid credentials", 401);
+
+    const tokens = signTokens({
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      name: user.name,
+    });
+
+    return ok(res, { user: toPublicUser(user), ...tokens }, "Login processed");
+  } catch (err) {
+    console.error("login_error", err);
+    return bad(res, "Something went wrong", 500);
+  }
 }
 
 // export async function register(req, res) {
@@ -273,7 +302,7 @@ export async function toggle2FA(req, res) {
 
 export async function updateUser(req, res) {
   const authUserId = req.user?.id;
-   console.log("276",req.body)
+  console.log("276", req.body)
   if (!authUserId) return bad(res, 'Unauthorized', 401);
 
   const {
@@ -291,7 +320,7 @@ export async function updateUser(req, res) {
   } = req.body || {};
 
   try {
-   
+
     const data = {};
     if (typeof name !== 'undefined') data.name = name;
     if (typeof email !== 'undefined') data.email = email;
